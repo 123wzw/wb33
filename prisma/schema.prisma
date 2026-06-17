@@ -1,0 +1,93 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkflowStatus {
+  DRAFT
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum TaskStatus {
+  PENDING
+  READY
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+}
+
+model Workflow {
+  id          String           @id @default(cuid())
+  name        String
+  description String?
+  definition  Json
+  status      WorkflowStatus   @default(DRAFT)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  instances   WorkflowInstance[]
+}
+
+model WorkflowInstance {
+  id         String         @id @default(cuid())
+  workflowId String
+  workflow   Workflow       @relation(fields: [workflowId], references: [id])
+  status     WorkflowStatus @default(RUNNING)
+  paused     Boolean        @default(false)
+  startedAt  DateTime       @default(now())
+  endedAt    DateTime?
+  context    Json?
+  tasks      TaskInstance[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([status])
+  @@index([paused])
+}
+
+model TaskInstance {
+  id                 String     @id @default(cuid())
+  workflowInstanceId String
+  workflowInstance   WorkflowInstance @relation(fields: [workflowInstanceId], references: [id])
+  taskKey            String
+  taskName           String
+  taskType           String
+  config             Json?
+  status             TaskStatus @default(PENDING)
+  version            Int        @default(0)
+  workerNode         String?
+  startedAt          DateTime?
+  endedAt            DateTime?
+  result             Json?
+  error              String?
+  retryCount         Int        @default(0)
+  maxRetry           Int        @default(3)
+  dependencies       String[]   @default([])
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  @@index([status])
+  @@index([workflowInstanceId, status])
+  @@index([workerNode, status])
+}
+
+model TaskLock {
+  id          String   @id @default(cuid())
+  taskKey     String   @unique
+  lockedBy    String
+  lockedAt    DateTime @default(now())
+  expiresAt   DateTime
+  version     Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([lockedBy])
+  @@index([expiresAt])
+}
